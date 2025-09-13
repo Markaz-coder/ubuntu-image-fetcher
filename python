@@ -1,0 +1,66 @@
+import os
+import requests
+from urllib.parse import urlparse
+from datetime import datetime
+
+# Directory to save images
+folder_name = "Fetched_Images"
+os.makedirs(folder_name, exist_ok=True)
+
+# Precautions: Allowed content types and max size in bytes (e.g., 5 MB)
+ALLOWED_TYPES = ["image/jpeg", "image/png", "image/gif"]
+MAX_FILE_SIZE = 5 * 1024 * 1024  # 5 MB
+
+# Step 1: Prompt for multiple URLs
+urls = input("Enter image URLs separated by commas: ").split(',')
+
+for image_url in [url.strip() for url in urls if url.strip()]:
+    try:
+        # Step 2: Fetch image headers first (HEAD request)
+        head_response = requests.head(image_url, allow_redirects=True, timeout=10)
+        head_response.raise_for_status()
+
+        # Check important headers
+        content_type = head_response.headers.get("Content-Type", "")
+        content_length = head_response.headers.get("Content-Length", "0")
+        file_size = int(content_length) if content_length.isdigit() else 0
+
+        # Precaution 1: Check file type
+        if content_type not in ALLOWED_TYPES:
+            print(f"⚠️ Skipping {image_url}: Unsupported file type {content_type}")
+            continue
+
+        # Precaution 2: Check file size limit
+        if file_size > MAX_FILE_SIZE:
+            print(f"⚠️ Skipping {image_url}: File size {file_size/1024:.2f} KB exceeds limit")
+            continue
+
+        # Step 3: Extract filename or create one
+        parsed_url = urlparse(image_url)
+        filename = os.path.basename(parsed_url.path)
+        if not filename:
+            filename = f"image_{datetime.now().strftime('%Y%m%d_%H%M%S')}.jpg"
+
+        file_path = os.path.join(folder_name, filename)
+
+        # Step 4: Prevent duplicates
+        if os.path.exists(file_path):
+            print(f"⏩ Skipping {filename}: Already exists")
+            continue
+
+        # Step 5: Download the image only if all checks pass
+        response = requests.get(image_url, stream=True, timeout=20)
+        response.raise_for_status()
+
+        with open(file_path, "wb") as f:
+            for chunk in response.iter_content(1024):
+                f.write(chunk)
+
+        print(f"✅ Saved: {filename}")
+
+    except requests.exceptions.RequestException as e:
+        print(f"❌ Error fetching {image_url}: {e}")
+    except Exception as e:
+        print(f"❌ Unexpected error for {image_url}: {e}")
+
+print("🎉 Download complete!")
